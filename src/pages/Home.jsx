@@ -109,7 +109,7 @@ export default function Home({ go, onTransfer }) {
           <Stat label={h.todayLeft < 0 ? 'Lewat dari jatah' : 'Sisa jatah hari ini'} value={m(Math.abs(h.todayLeft))} warn={h.todayLeft < 0} />
         </div>
         <p className="text-xs font-bold mt-3 flex items-center gap-1.5"><CalendarClock size={14} strokeWidth={2.8} />
-          Gajian berikutnya {formatDateShort(`${h.payday.getFullYear()}-${String(h.payday.getMonth() + 1).padStart(2, '0')}-${String(h.payday.getDate()).padStart(2, '0')}`)} (tgl {state.settings.paydayDay}) — ubah di Akun
+          Gajian berikutnya {formatDateShort(`${h.payday.getFullYear()}-${String(h.payday.getMonth() + 1).padStart(2, '0')}-${String(h.payday.getDate()).padStart(2, '0')}`)} (tgl {state.settings.paydayDay})  ubah di Akun
         </p>
         {h.income === 0 && <p className="text-xs font-extrabold mt-1.5">Catat pemasukan dulu supaya jatah harian bisa dihitung ✨</p>}
       </Card>
@@ -121,11 +121,11 @@ export default function Home({ go, onTransfer }) {
           <p className="text-sm font-extrabold">Total semua dompet</p>
           <p className="font-black text-lg">{m(totalWallets)}</p>
         </Card>
-        <div className="grid grid-cols-1 gap-3 pb-3">
+        <div className="flex gap-3 overflow-x-auto hide-scroll -mx-4 px-4 pb-3 pt-1 snap-x">
           {state.wallets.map((w) => (
-            <div key={w.id} className="flex items-center gap-3 border-[2.5px] border-ink rounded-[24px] p-3 shadow-pop-sm" style={{ background: w.color }}>
-              <span className="w-10 h-10 shrink-0 rounded-xl border-2 border-ink bg-paper flex items-center justify-center"><Icon name={w.icon} size={20} /></span><p className="font-black flex-1 min-w-0 truncate">{w.name}</p>
-              <p className={`font-black text-lg whitespace-nowrap ${(balances[w.id] || 0) < 0 ? 'text-[#7A2E24]' : ''}`}>{m(balances[w.id] || 0)}</p>
+            <div key={w.id} className="snap-start shrink-0 min-w-[168px] border-[2.5px] border-ink rounded-[24px] p-3 shadow-pop-sm" style={{ background: w.color }}>
+              <div className="flex items-center gap-2"><span className="w-8 h-8 rounded-xl border-2 border-ink bg-paper flex items-center justify-center"><Icon name={w.icon} size={17} /></span><p className="font-black text-sm whitespace-nowrap">{w.name}</p></div>
+              <p className={`font-black text-lg mt-2 whitespace-nowrap ${(balances[w.id] || 0) < 0 ? 'text-[#7A2E24]' : ''}`}>{m(balances[w.id] || 0)}</p>
             </div>
           ))}
         </div>
@@ -138,10 +138,10 @@ export default function Home({ go, onTransfer }) {
         {state.quickAdds.length === 0 ? (
           <Card className="p-2"><Empty title="Belum ada catat cepat" text="Tambah transaksi favoritmu biar sekali tap." action={<Btn small onClick={() => setQaOpen(true)}><Plus size={16} strokeWidth={3} /> Tambah</Btn>} /></Card>
         ) : (
-          <div className="grid grid-cols-2 gap-3 pb-1">
+          <div className="flex gap-3 overflow-x-auto hide-scroll -mx-4 px-4 pb-3 pt-1 snap-x">
             {state.quickAdds.map((q) => (
               <button key={q.id} onClick={() => quick(q)}
-                className="w-full bg-paper border-[2.5px] border-ink rounded-[24px] p-3 text-left shadow-pop-sm active:translate-x-[2px] active:translate-y-[3px] active:shadow-none transition-transform">
+                className="snap-start shrink-0 w-[118px] bg-paper border-[2.5px] border-ink rounded-[24px] p-3 text-left shadow-pop-sm active:translate-x-[2px] active:translate-y-[3px] active:shadow-none transition-transform">
                 <Badge icon={q.icon} color={state.categories.find((c) => c.id === q.categoryId)?.color} size={42} />
                 <p className="font-black text-sm mt-2 leading-tight truncate">{q.name}</p>
                 <p className="text-xs font-extrabold text-ink-soft">{m(q.amount)}</p>
