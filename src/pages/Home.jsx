@@ -109,7 +109,7 @@ export default function Home({ go, onTransfer }) {
           <Stat label={h.todayLeft < 0 ? 'Lewat dari jatah' : 'Sisa jatah hari ini'} value={m(Math.abs(h.todayLeft))} warn={h.todayLeft < 0} />
         </div>
         <p className="text-xs font-bold mt-3 flex items-center gap-1.5"><CalendarClock size={14} strokeWidth={2.8} />
-          Gajian berikutnya {formatDateShort(`${h.payday.getFullYear()}-${String(h.payday.getMonth() + 1).padStart(2, '0')}-${String(h.payday.getDate()).padStart(2, '0')}`)} (tgl {state.settings.paydayDay}) — ubah di Akun
+          Gajian berikutnya {formatDateShort(`${h.payday.getFullYear()}-${String(h.payday.getMonth() + 1).padStart(2, '0')}-${String(h.payday.getDate()).padStart(2, '0')}`)} (tgl {state.settings.paydayDay})  ubah di Akun
         </p>
         {h.income === 0 && <p className="text-xs font-extrabold mt-1.5">Catat pemasukan dulu supaya jatah harian bisa dihitung ✨</p>}
       </Card>
