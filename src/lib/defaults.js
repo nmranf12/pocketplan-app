@@ -46,7 +46,7 @@ export const DEFAULT_WALLETS = [
 ]
 
 export function emptyPlan() {
-  return { income: 0, budgets: {}, bills: [], savingsTarget: 0 }
+  return { income: 0, budgets: {}, calc: {}, bills: [], savingsTarget: 0 }
 }
 
 export function defaultState() {
@@ -128,6 +128,10 @@ export function normalize(raw, { strict = false } = {}) {
     plans[ym] = {
       income: isNum(p.income) ? p.income : 0,
       budgets: p.budgets && typeof p.budgets === 'object' ? p.budgets : {},
+      // calc: rincian budget "per hari x jumlah hari"; budgets[cat] selalu = perDay * days
+      calc: Object.fromEntries(Object.entries(p.calc && typeof p.calc === 'object' ? p.calc : {})
+        .filter(([, v]) => v && isNum(v.perDay) && isNum(v.days) && v.perDay >= 0 && v.days >= 0)
+        .map(([k, v]) => [k, { perDay: Math.round(v.perDay), days: Math.min(31, Math.round(v.days)) }])),
       bills: Array.isArray(p.bills) ? p.bills.filter((b) => b && isNum(b.amount)).map((b) => ({ id: String(b.id || Math.random().toString(36).slice(2)), name: String(b.name || 'Tagihan'), amount: b.amount })) : [],
       savingsTarget: isNum(p.savingsTarget) ? p.savingsTarget : 0,
     }

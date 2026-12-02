@@ -123,4 +123,10 @@ t('normalize: data lama tanpa dompet tetap valid', () => {
   assert.equal(bad.transactions.length, 0)
 })
 
+t('normalize: calc budget per hari dipertahankan & dibersihkan', () => {
+  const d = normalize({ app: 'pocketplan', transactions: [], plans: { '2027-01': { income: 1, budgets: { makan: 450000 }, calc: { makan: { perDay: 15000, days: 30 }, gojek: { perDay: 'x', days: 3 } } } } }, { strict: true })
+  assert.deepEqual(d.plans['2027-01'].calc, { makan: { perDay: 15000, days: 30 } })
+  assert.equal(planTotals(d, '2027-01').planned, 450000)
+})
+
 console.log(`\n${n} tes lulus`)

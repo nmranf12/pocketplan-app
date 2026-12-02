@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
-import { TrendingDown, TrendingUp, Copy, Plus, Trash2, Info } from 'lucide-react'
+import { TrendingDown, TrendingUp, Copy, Plus, Trash2, Info, Pencil } from 'lucide-react'
 import { MonthPicker, Card, Segmented, Empty, ProgressBar, Field, RupiahInput, Btn, SectionTitle, useConfirm, useToast } from '../components/ui.jsx'
 import { Badge } from '../components/art.jsx'
+import { CategoryManager } from '../components/Managers.jsx'
 import { useMoney } from '../components/TxRow.jsx'
 import { useStore } from '../lib/store.jsx'
 import { summarize, monthlySeries, planTotals, plannedFor } from '../lib/calc.js'
-import { addMonths, currentYm, monthLabel, formatRupiah, uid } from '../lib/format.js'
+import { addMonths, currentYm, monthLabel, formatRupiah, uid, daysInMonth, parseNumber } from '../lib/format.js'
 import { SAVING_ID, BILL_ID } from '../lib/defaults.js'
 
 export default function Report({ ym, setYm, tab, setTab }) {
@@ -143,6 +144,8 @@ function PlanTab({ ym }) {
   const patch = (p) => dispatch({ type: 'plan/set', ym, patch: p })
   const budgetCats = state.categories.filter((c) => c.id !== BILL_ID && c.id !== SAVING_ID)
   const hasPlan = !!state.plans[ym]
+  const [catOpen, setCatOpen] = useState(false)
+  const monthDays = daysInMonth(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1)
 
   const copyPrev = async () => {
     const prevPlan = state.plans[addMonths(ym, -1)]
@@ -185,24 +188,12 @@ function PlanTab({ ym }) {
       </Field>
 
       <section>
-        <SectionTitle>Budget per kategori</SectionTitle>
+        <SectionTitle right={<Btn variant="paper" small onClick={() => setCatOpen(true)}><Pencil size={16} strokeWidth={2.8} /> Kelola</Btn>}>Budget per kategori</SectionTitle>
         <div className="space-y-3">
-          {budgetCats.map((c) => {
-            const planned = Number(plan.budgets[c.id]) || 0
-            const used = actual.byCat[c.id] || 0
-            return (
-              <Card key={c.id} className="p-3 !shadow-pop-sm">
-                <div className="flex items-center gap-2.5 mb-2"><Badge icon={c.icon} color={c.color} size={36} /><p className="font-black flex-1 truncate">{c.name}</p></div>
-                <RupiahInput value={planned || ''} onChange={(v) => patch({ budgets: { ...plan.budgets, [c.id]: v === '' ? 0 : v } })} />
-                {showActual && (
-                  <div className="mt-2">
-                    <div className="flex justify-between text-[11px] font-extrabold mb-1"><span>Terpakai {m(used)}</span><span>{planned > 0 ? `${Math.round((used / planned) * 100)}%` : 'belum ada budget'}</span></div>
-                    <ProgressBar pct={planned > 0 ? used / planned : 0} color={c.color} over={planned > 0 && used > planned} />
-                  </div>
-                )}
-              </Card>
-            )
-          })}
+          {budgetCats.map((c) => (
+            <BudgetCard key={c.id} cat={c} plan={plan} patch={patch} used={actual.byCat[c.id] || 0} showActual={showActual} monthDays={monthDays} m={m} />
+          ))}
+          <Btn variant="paper" className="w-full" onClick={() => setCatOpen(true)}><Plus size={18} strokeWidth={3} /> Tambah / edit / hapus kategori</Btn>
         </div>
       </section>
 
@@ -238,6 +229,74 @@ function PlanTab({ ym }) {
           )}
         </Card>
       </section>
+
+      <CategoryManager open={catOpen} onClose={() => setCatOpen(false)} />
     </div>
+  )
+}
+
+function BudgetCard({ cat: c, plan, patch, used, showActual, monthDays, m }) {
+  const planned = Number(plan.budgets[c.id]) || 0
+  const calc = plan.calc?.[c.id]
+  const perDay = !!calc
+  const setTotal = (v) => {
+    const { [c.id]: _, ...rest } = plan.calc || {}
+    patch({ budgets: { ...plan.budgets, [c.id]: v === '' ? 0 : v }, calc: rest })
+  }
+  const setCalc = (next) => patch({
+    budgets: { ...plan.budgets, [c.id]: (Number(next.perDay) || 0) * (Number(next.days) || 0) },
+    calc: { ...(plan.calc || {}), [c.id]: next },
+  })
+  const switchMode = (mode) => {
+    if (mode === 'day' && !perDay) {
+      // mulai dari total yang sudah ada: bagi rata ke jumlah hari sebulan
+      const per = planned > 0 ? Math.round(planned / monthDays) : 0
+      setCalc({ perDay: per, days: monthDays })
+    }
+    if (mode === 'total' && perDay) {
+      const { [c.id]: _, ...rest } = plan.calc || {}
+      patch({ calc: rest })
+    }
+  }
+  const chips = [...new Set([monthDays, 22, 20, 10, 5])].sort((a, b) => b - a)
+
+  return (
+    <Card className="p-3 !shadow-pop-sm">
+      <div className="flex items-center gap-2.5 mb-2.5"><Badge icon={c.icon} color={c.color} size={36} /><p className="font-black flex-1 truncate">{c.name}</p></div>
+      <Segmented value={perDay ? 'day' : 'total'} onChange={switchMode} options={[{ value: 'total', label: 'Total sebulan' }, { value: 'day', label: 'Per hari × hari' }]} />
+      <div className="mt-2.5 space-y-2.5">
+        {perDay ? (
+          <>
+            <Field label="Nominal per hari"><RupiahInput value={calc.perDay || ''} onChange={(v) => setCalc({ ...calc, perDay: v === '' ? 0 : v })} /></Field>
+            <Field label="Berapa hari?">
+              <div className="flex items-center gap-2">
+                <span className="font-black text-xl px-1">×</span>
+                <input className="pp-input !w-24 text-center" inputMode="numeric" value={calc.days || ''} placeholder="0"
+                  onChange={(e) => { const n = parseNumber(e.target.value); setCalc({ ...calc, days: n === '' ? 0 : Math.min(31, n) }) }} />
+                <span className="font-extrabold text-sm">hari</span>
+              </div>
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              {chips.map((d) => (
+                <button key={d} type="button" onClick={() => setCalc({ ...calc, days: d })}
+                  className={`pp-chip ${calc.days === d ? 'bg-butter shadow-pop-sm' : ''}`}>{d === monthDays ? `Sebulan (${d})` : `${d} hari`}</button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between bg-butter-soft border-2 border-ink rounded-2xl px-3 py-2">
+              <span className="text-xs font-extrabold">{m(calc.perDay)} × {calc.days} hari</span>
+              <span className="font-black">{m(planned)}</span>
+            </div>
+          </>
+        ) : (
+          <RupiahInput value={planned || ''} onChange={setTotal} />
+        )}
+      </div>
+      {showActual && (
+        <div className="mt-2.5">
+          <div className="flex justify-between text-[11px] font-extrabold mb-1"><span>Terpakai {m(used)}</span><span>{planned > 0 ? `${Math.round((used / planned) * 100)}%` : 'belum ada budget'}</span></div>
+          <ProgressBar pct={planned > 0 ? used / planned : 0} color={c.color} over={planned > 0 && used > planned} />
+        </div>
+      )}
+    </Card>
   )
 }
