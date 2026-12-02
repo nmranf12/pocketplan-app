@@ -17,23 +17,24 @@ export const OTHER_ID = 'lainnya'
 
 export const PALETTE = ['#91A98B', '#F3B7A6', '#F5D982', '#A9C7D8', '#C9B6D9', '#B7D7C2', '#D9B99B', '#EFA9B8']
 
+export const SYSTEM_IDS = [SAVING_ID, BILL_ID, OTHER_ID]   // punya peran khusus di perhitungan, tidak bisa dihapus
+export const DEFAULT_BUDGET_CATS = ['makan', 'transport', 'kebutuhan']
+
 export const DEFAULT_CATEGORIES = [
   { id: 'makan', name: 'Makan', icon: 'utensils', color: '#F5D982', kind: 'expense', builtin: true },
-  { id: 'gojek', name: 'Gojek / Ojek Online', icon: 'bike', color: '#B7D7C2', kind: 'expense', builtin: true },
-  { id: 'krl', name: 'KRL', icon: 'train', color: '#A9C7D8', kind: 'expense', builtin: true },
-  { id: 'transum', name: 'Transportasi Umum', icon: 'bus', color: '#C9B6D9', kind: 'expense', builtin: true },
-  { id: 'belanja', name: 'Belanja / Kebutuhan Pribadi', icon: 'bag', color: '#F3B7A6', kind: 'expense', builtin: true },
+  { id: 'transport', name: 'Transportasi', icon: 'bus', color: '#B7D7C2', kind: 'expense', builtin: true },
+  { id: 'kebutuhan', name: 'Kebutuhan Sehari-hari', icon: 'bag', color: '#F3B7A6', kind: 'expense', builtin: true },
   { id: 'tagihan', name: 'Tagihan / Cicilan', icon: 'receipt', color: '#D9B99B', kind: 'expense', builtin: true },
   { id: 'transfer', name: 'Transfer Keluarga', icon: 'heart', color: '#EFA9B8', kind: 'expense', builtin: true },
   { id: 'tabungan', name: 'Tabungan', icon: 'piggy', color: '#91A98B', kind: 'saving', builtin: true },
-  { id: 'hiburan', name: 'Hiburan', icon: 'game', color: '#F5D982', kind: 'expense', builtin: true },
+  { id: 'hiburan', name: 'Hiburan', icon: 'game', color: '#C9B6D9', kind: 'expense', builtin: true },
   { id: 'lainnya', name: 'Lainnya', icon: 'sparkles', color: '#C9D6C5', kind: 'expense', builtin: true },
 ]
 
 export const DEFAULT_QUICK_ADDS = [
   { id: 'qa-makan', name: 'Makan siang', amount: 25000, categoryId: 'makan', icon: 'utensils' },
-  { id: 'qa-gojek', name: 'Gojek kantor', amount: 20000, categoryId: 'gojek', icon: 'bike' },
-  { id: 'qa-krl', name: 'KRL', amount: 6000, categoryId: 'krl', icon: 'train' },
+  { id: 'qa-gojek', name: 'Gojek kantor', amount: 20000, categoryId: 'transport', icon: 'bike' },
+  { id: 'qa-krl', name: 'KRL', amount: 6000, categoryId: 'transport', icon: 'train' },
   { id: 'qa-jajan', name: 'Jajan', amount: 10000, categoryId: 'makan', icon: 'cookie' },
   { id: 'qa-kopi', name: 'Kopi', amount: 18000, categoryId: 'makan', icon: 'coffee' },
 ]
@@ -53,7 +54,7 @@ export function defaultState() {
   return {
     app: 'pocketplan',
     version: 1,
-    settings: { name: 'Kamu', paydayDay: 25, currency: 'IDR', backupEveryDays: 7, lastBackup: null, hideAmounts: false, defaultWalletId: 'tunai' },
+    settings: { name: 'Kamu', paydayDay: 25, currency: 'IDR', backupEveryDays: 7, lastBackup: null, hideAmounts: false, defaultWalletId: 'tunai', budgetCatIds: DEFAULT_BUDGET_CATS },
     wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
     transactions: [],
@@ -86,13 +87,17 @@ export function normalize(raw, { strict = false } = {}) {
   if (!walletIds.has(settings.defaultWalletId)) settings.defaultWalletId = fallbackWallet
 
   let categories = Array.isArray(raw.categories) ? raw.categories.filter((c) => c && c.id && c.name) : base.categories
-  // pastikan kategori bawaan penting selalu ada
-  for (const d of base.categories) if (!categories.some((c) => c.id === d.id)) categories.push(d)
+  // hanya kategori sistem yang wajib ada; kategori bawaan lain boleh dihapus pengguna
+  for (const d of base.categories) if (SYSTEM_IDS.includes(d.id) && !categories.some((c) => c.id === d.id)) categories.push(d)
   categories = categories.map((c) => ({
     id: String(c.id), name: String(c.name), icon: c.icon || 'sparkles', color: c.color || '#C9D6C5',
     kind: c.id === SAVING_ID || c.kind === 'saving' ? 'saving' : 'expense', builtin: !!c.builtin,
   }))
   const catIds = new Set(categories.map((c) => c.id))
+  const special = new Set([SAVING_ID, BILL_ID])
+  if (Array.isArray(raw.settings?.budgetCatIds)) settings.budgetCatIds = raw.settings.budgetCatIds.filter((id) => catIds.has(id) && !special.has(id))
+  else if (Array.isArray(raw.categories)) settings.budgetCatIds = categories.filter((c) => !special.has(c.id) && c.id !== OTHER_ID).map((c) => c.id)   // data lama: tampilkan semua seperti sebelumnya
+  else settings.budgetCatIds = DEFAULT_BUDGET_CATS.filter((id) => catIds.has(id))
 
   const transactions = (Array.isArray(raw.transactions) ? raw.transactions : [])
     .filter((t) => t && isNum(t.amount) && t.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date || ''))

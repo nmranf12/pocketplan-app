@@ -6,7 +6,7 @@ import { useStore } from '../lib/store.jsx'
 import { useMoney } from './TxRow.jsx'
 import { walletBalances } from '../lib/calc.js'
 import { uid } from '../lib/format.js'
-import { PALETTE, SAVING_ID } from '../lib/defaults.js'
+import { PALETTE, SAVING_ID, SYSTEM_IDS } from '../lib/defaults.js'
 
 function IconPicker({ value, onChange }) {
   return (
@@ -178,18 +178,18 @@ export function CategoryManager({ open, onClose }) {
         ...(state.categories.some((c) => c.id !== d.id && c.name.toLowerCase() === d.name.trim().toLowerCase()) && { name: 'Nama kategori sudah ada.' }),
       })}
       onSave={({ _new, ...c }) => dispatch({ type: _new ? 'cat/add' : 'cat/update', cat: { ...c, name: c.name.trim() } })}
-      canDelete={(c) => !c.builtin}
+      canDelete={(c) => !SYSTEM_IDS.includes(c.id)}
       onDelete={{ confirm: (c) => ({ title: 'Hapus kategori?', message: `Transaksi "${c.name}" akan dipindahkan ke kategori Lainnya.` }), run: (c) => dispatch({ type: 'cat/delete', id: c.id }) }}
       renderItem={(c) => (<>
         <Badge icon={c.icon} color={c.color} />
         <div className="flex-1 min-w-0"><p className="font-black truncate">{c.name}</p>
-          <p className="text-xs font-bold text-ink-soft">{c.id === SAVING_ID ? 'Alokasi tabungan' : c.builtin ? 'Bawaan' : 'Buatanmu'}</p></div>
+          <p className="text-xs font-bold text-ink-soft">{c.id === SAVING_ID ? 'Alokasi tabungan · tidak bisa dihapus' : SYSTEM_IDS.includes(c.id) ? 'Kategori sistem · tidak bisa dihapus' : c.builtin ? 'Bawaan' : 'Buatanmu'}</p></div>
       </>)}
       renderForm={(d, set, err) => (<>
         <Field label="Nama kategori" error={err.name}><input className="pp-input" value={d.name} maxLength={30} placeholder="mis. Skincare" onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="Ikon"><IconPicker value={d.icon} onChange={(icon) => set({ icon })} /></Field>
         <Field label="Warna"><ColorPicker value={d.color} onChange={(color) => set({ color })} /></Field>
-        {d.builtin && <p className="text-xs font-bold text-ink-soft">Kategori bawaan tidak bisa dihapus, tapi nama, ikon, dan warnanya boleh diubah.</p>}
+        {SYSTEM_IDS.includes(d.id) && <p className="text-xs font-bold text-ink-soft">Kategori ini dipakai sistem (tabungan, tagihan, atau penampung lainnya) jadi tidak bisa dihapus, tapi nama, ikon, dan warnanya boleh diubah.</p>}
       </>)}
     />
   )

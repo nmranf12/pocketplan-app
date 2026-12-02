@@ -73,7 +73,7 @@ t('tagihan belum dibayar & sisa target tabungan disisihkan, tidak dobel setelah 
 
 t('rencana terpisah dari aktual', () => {
   const s = defaultState()
-  s.plans['2027-01'] = { income: 5000000, budgets: { makan: 1000000, gojek: 300000 }, bills: [{ id: 'x', name: 'Kos', amount: 1500000 }], savingsTarget: 500000 }
+  s.plans['2027-01'] = { income: 5000000, budgets: { makan: 1000000, transport: 300000, hiburan: 999999 }, bills: [{ id: 'x', name: 'Kos', amount: 1500000 }], savingsTarget: 500000 }
   const p = planTotals(s, '2027-01')
   assert.equal(p.planned, 3300000)
   assert.equal(p.estimatedRemaining, 1700000)
@@ -92,7 +92,7 @@ t('normalize menolak file asing & membersihkan data', () => {
   const d = normalize({ app: 'pocketplan', transactions: [{ id: 1, type: 'expense', amount: 'x', date: '2026-01-01' }, { id: 2, type: 'expense', amount: 10, categoryId: 'ngawur', date: '2026-01-01' }] }, { strict: true })
   assert.equal(d.transactions.length, 1)
   assert.equal(d.transactions[0].categoryId, 'lainnya')
-  assert.equal(d.categories.length, 10)
+  assert.equal(d.categories.length, 8)
 })
 
 t('saldo dompet: pemasukan, pengeluaran, transfer; transfer bukan pemasukan/pengeluaran', () => {
@@ -124,9 +124,24 @@ t('normalize: data lama tanpa dompet tetap valid', () => {
 })
 
 t('normalize: calc budget per hari dipertahankan & dibersihkan', () => {
-  const d = normalize({ app: 'pocketplan', transactions: [], plans: { '2027-01': { income: 1, budgets: { makan: 450000 }, calc: { makan: { perDay: 15000, days: 30 }, gojek: { perDay: 'x', days: 3 } } } } }, { strict: true })
+  const d = normalize({ app: 'pocketplan', transactions: [], plans: { '2027-01': { income: 1, budgets: { makan: 450000 }, calc: { makan: { perDay: 15000, days: 30 }, transport: { perDay: 'x', days: 3 } } } } }, { strict: true })
   assert.deepEqual(d.plans['2027-01'].calc, { makan: { perDay: 15000, days: 30 } })
   assert.equal(planTotals(d, '2027-01').planned, 450000)
+})
+
+t('budget hanya menghitung kategori yang tampil (default 3), kategori lain disembunyikan', () => {
+  const s = defaultState()
+  assert.deepEqual(s.settings.budgetCatIds, ['makan', 'transport', 'kebutuhan'])
+  s.plans['2027-02'] = { income: 0, budgets: { makan: 100, hiburan: 500 }, calc: {}, bills: [], savingsTarget: 0 }
+  assert.equal(planTotals(s, '2027-02').planned, 100)          // hiburan tidak ditampilkan -> tidak dihitung
+  s.settings.budgetCatIds.push('hiburan')
+  assert.equal(planTotals(s, '2027-02').planned, 600)
+})
+
+t('normalize: kategori bawaan yang dihapus tidak muncul lagi; kategori sistem tetap ada', () => {
+  const d = normalize({ app: 'pocketplan', transactions: [], categories: [{ id: 'makan', name: 'Makan', kind: 'expense' }] }, { strict: true })
+  assert.deepEqual(d.categories.map((c) => c.id).sort(), ['lainnya', 'makan', 'tabungan', 'tagihan'])
+  assert.deepEqual(d.settings.budgetCatIds, ['makan'])          // data lama: tidak menambah kategori yang sudah dihapus
 })
 
 console.log(`\n${n} tes lulus`)

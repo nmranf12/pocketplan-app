@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
-import { TrendingDown, TrendingUp, Copy, Plus, Trash2, Info, Pencil } from 'lucide-react'
-import { MonthPicker, Card, Segmented, Empty, ProgressBar, Field, RupiahInput, Btn, SectionTitle, useConfirm, useToast } from '../components/ui.jsx'
+import { TrendingDown, TrendingUp, Copy, Plus, Trash2, Info, Pencil, X } from 'lucide-react'
+import { MonthPicker, Card, Segmented, Empty, ProgressBar, Field, RupiahInput, Btn, IconBtn, Sheet, SectionTitle, useConfirm, useToast } from '../components/ui.jsx'
 import { Badge } from '../components/art.jsx'
 import { CategoryManager } from '../components/Managers.jsx'
 import { useMoney } from '../components/TxRow.jsx'
@@ -142,7 +142,16 @@ function PlanTab({ ym }) {
   const isCurrent = ym === now
   const showActual = ym <= now
   const patch = (p) => dispatch({ type: 'plan/set', ym, patch: p })
-  const budgetCats = state.categories.filter((c) => c.id !== BILL_ID && c.id !== SAVING_ID)
+  const budgetIds = state.settings.budgetCatIds || []
+  const budgetCats = budgetIds.map((id) => state.categories.find((c) => c.id === id)).filter((c) => c && c.id !== BILL_ID && c.id !== SAVING_ID)
+  const available = state.categories.filter((c) => c.id !== BILL_ID && c.id !== SAVING_ID && !budgetIds.includes(c.id))
+  const [addOpen, setAddOpen] = useState(false)
+  const addToBudget = (id) => { dispatch({ type: 'settings/set', patch: { budgetCatIds: [...budgetIds, id] } }); toast('Ditambahkan ke budget') }
+  const removeFromBudget = async (c) => {
+    if (!(await confirm({ title: 'Hapus dari budget?', message: `"${c.name}" disembunyikan dari rencana budget dan tidak ikut dihitung. Kategorinya tetap ada untuk transaksi — bisa ditambahkan lagi kapan saja.`, confirmLabel: 'Hapus dari budget' }))) return
+    dispatch({ type: 'settings/set', patch: { budgetCatIds: budgetIds.filter((x) => x !== c.id) } })
+    toast('Dihapus dari budget')
+  }
   const hasPlan = !!state.plans[ym]
   const [catOpen, setCatOpen] = useState(false)
   const monthDays = daysInMonth(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1)
@@ -191,9 +200,10 @@ function PlanTab({ ym }) {
         <SectionTitle right={<Btn variant="paper" small onClick={() => setCatOpen(true)}><Pencil size={16} strokeWidth={2.8} /> Kelola</Btn>}>Budget per kategori</SectionTitle>
         <div className="space-y-3">
           {budgetCats.map((c) => (
-            <BudgetCard key={c.id} cat={c} plan={plan} patch={patch} used={actual.byCat[c.id] || 0} showActual={showActual} monthDays={monthDays} m={m} />
+            <BudgetCard key={c.id} cat={c} plan={plan} patch={patch} used={actual.byCat[c.id] || 0} showActual={showActual} monthDays={monthDays} m={m} onRemove={() => removeFromBudget(c)} />
           ))}
-          <Btn variant="paper" className="w-full" onClick={() => setCatOpen(true)}><Plus size={18} strokeWidth={3} /> Tambah / edit / hapus kategori</Btn>
+          {budgetCats.length === 0 && <Card><Empty title="Belum ada kategori budget" text="Tambahkan kategori yang mau kamu rencanakan bulan ini." /></Card>}
+          <Btn variant="paper" className="w-full" onClick={() => setAddOpen(true)}><Plus size={18} strokeWidth={3} /> Tambah kategori budget</Btn>
         </div>
       </section>
 
@@ -230,12 +240,33 @@ function PlanTab({ ym }) {
         </Card>
       </section>
 
+      <Sheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Tambah kategori budget"
+        footer={<Btn className="w-full" onClick={() => { setAddOpen(false); setCatOpen(true) }}><Plus size={20} strokeWidth={3} /> Buat / kelola kategori</Btn>}
+      >
+        {available.length === 0 ? (
+          <Empty title="Semua kategori sudah ada" text="Buat kategori baru lewat tombol di bawah." />
+        ) : (
+          <div className="space-y-2.5">
+            {available.map((c) => (
+              <button key={c.id} type="button" onClick={() => addToBudget(c.id)}
+                className="w-full flex items-center gap-3 bg-paper border-2 border-ink rounded-[20px] p-2.5 shadow-pop-sm text-left active:translate-y-[2px] active:shadow-none">
+                <Badge icon={c.icon} color={c.color} />
+                <span className="flex-1 font-black">{c.name}</span>
+                <Plus size={20} strokeWidth={3} />
+              </button>
+            ))}
+          </div>
+        )}
+      </Sheet>
       <CategoryManager open={catOpen} onClose={() => setCatOpen(false)} />
     </div>
   )
 }
 
-function BudgetCard({ cat: c, plan, patch, used, showActual, monthDays, m }) {
+function BudgetCard({ cat: c, plan, patch, used, showActual, monthDays, m, onRemove }) {
   const planned = Number(plan.budgets[c.id]) || 0
   const calc = plan.calc?.[c.id]
   const perDay = !!calc
@@ -262,7 +293,7 @@ function BudgetCard({ cat: c, plan, patch, used, showActual, monthDays, m }) {
 
   return (
     <Card className="p-3 !shadow-pop-sm">
-      <div className="flex items-center gap-2.5 mb-2.5"><Badge icon={c.icon} color={c.color} size={36} /><p className="font-black flex-1 truncate">{c.name}</p></div>
+      <div className="flex items-center gap-2.5 mb-2.5"><Badge icon={c.icon} color={c.color} size={36} /><p className="font-black flex-1 truncate">{c.name}</p><IconBtn label="Hapus dari budget" onClick={onRemove} className="!w-9 !h-9 !rounded-xl"><X size={16} strokeWidth={3} /></IconBtn></div>
       <Segmented value={perDay ? 'day' : 'total'} onChange={switchMode} options={[{ value: 'total', label: 'Total sebulan' }, { value: 'day', label: 'Per hari × hari' }]} />
       <div className="mt-2.5 space-y-2.5">
         {perDay ? (

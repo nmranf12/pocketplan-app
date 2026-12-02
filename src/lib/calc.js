@@ -30,7 +30,9 @@ export function plannedFor(plan, catId) {
 export function planTotals(state, ym) {
   const plan = getPlan(state, ym)
   let planned = 0, plannedSpend = 0
+  const shown = new Set(state.settings.budgetCatIds || [])
   for (const c of state.categories) {
+    if (c.id !== BILL_ID && c.id !== SAVING_ID && !shown.has(c.id)) continue   // kategori yang disembunyikan dari budget tidak dihitung
     const v = plannedFor(plan, c.id)
     planned += v
     if (c.kind !== 'saving') plannedSpend += v

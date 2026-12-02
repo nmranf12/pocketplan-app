@@ -47,7 +47,7 @@ function reducer(s, a) {
         bills: s.bills.map((b) => ({ ...b, walletId: fix(b.walletId) })),
       }
     }
-    case 'cat/add': return { ...s, categories: [...s.categories, a.cat] }
+    case 'cat/add': return { ...s, categories: [...s.categories, a.cat], settings: { ...s.settings, budgetCatIds: [...(s.settings.budgetCatIds || []), a.cat.id] } }
     case 'cat/update': return { ...s, categories: s.categories.map((c) => (c.id === a.cat.id ? { ...c, ...a.cat } : c)) }
     case 'cat/delete': {
       const plans = Object.fromEntries(Object.entries(s.plans).map(([k, p]) => {
@@ -57,6 +57,7 @@ function reducer(s, a) {
       }))
       return {
         ...s, plans,
+        settings: { ...s.settings, budgetCatIds: (s.settings.budgetCatIds || []).filter((id) => id !== a.id) },
         categories: s.categories.filter((c) => c.id !== a.id),
         transactions: s.transactions.map((t) => (t.categoryId === a.id ? { ...t, categoryId: OTHER_ID } : t)),
         quickAdds: s.quickAdds.map((q) => (q.categoryId === a.id ? { ...q, categoryId: OTHER_ID } : q)),
