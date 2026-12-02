@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+    background-image: radial-gradient(#e9d3c0 1.2px, transparent 1.2px);
+    background-size: 18px 18px;
+  }
+  button { font-family: inherit; }
+  input, select, textarea { font-family: inherit; }
+}
+
+@layer components {
+  .pp-card {
+    @apply bg-paper border-[2.5px] border-ink rounded-card shadow-pop;
+  }
+  .pp-btn {
+    @apply inline-flex items-center justify-center gap-2 font-extrabold border-[2.5px] border-ink rounded-2xl
+           px-4 min-h-[48px] shadow-pop-sm transition-transform duration-75 select-none
+           active:translate-x-[2px] active:translate-y-[3px] active:shadow-none disabled:opacity-50;
+  }
+  .pp-input {
+    @apply w-full bg-paper border-[2.5px] border-ink rounded-2xl px-4 min-h-[48px] font-bold text-base outline-none
+           focus:bg-butter-soft placeholder:text-ink-soft/60 placeholder:font-semibold;
+  }
+  .pp-chip {
+    @apply inline-flex items-center gap-1.5 border-2 border-ink rounded-full px-3 min-h-[40px] font-bold text-sm bg-paper
+           transition-transform active:translate-y-[2px];
+  }
+  .hide-scroll { scrollbar-width: none; }
+  .hide-scroll::-webkit-scrollbar { display: none; }
+}
+
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+.anim-sheet { animation: sheet-up .18s ease-out; }
+.anim-fade { animation: fade-in .15s ease-out; }
+.anim-bob { animation: bob 2.6s ease-in-out infinite; }

@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { defaultState, normalize } from '../src/lib/defaults.js'
+import { summarize, homeStats, planTotals, nextPayday, monthlySeries } from '../src/lib/calc.js'
+import { formatRupiah, addMonths } from '../src/lib/format.js'
+
+let n = 0
+const t = (name, fn) => { fn(); n++; console.log('ok -', name) }
+
+const tx = (type, amount, categoryId, date) => ({ id: Math.random().toString(36), type, amount, categoryId, date, name: '', note: '' })
+
+t('format rupiah', () => {
+  assert.equal(formatRupiah(1500000), 'Rp 1.500.000')
+  assert.equal(formatRupiah(-2500), '-Rp 2.500')
+  assert.equal(formatRupiah(5, { hidden: true }), 'Rp •••••')
+})
+
+t('tabungan tidak dihitung sebagai pengeluaran & tidak dikurangi dua kali', () => {
+  const s = defaultState()
+  s.transactions = [tx('income', 5000000, null, '2026-12-01'), tx('expense', 100000, 'makan', '2026-12-02'), tx('expense', 500000, 'tabungan', '2026-12-02')]
+  const r = summarize(s, '2026-12')
+  assert.equal(r.income, 5000000); assert.equal(r.spent, 100000); assert.equal(r.saved, 500000)
+  assert.equal(r.remaining, 4400000)
+})
+
+t('data bulan lain terpisah', () => {
+  const s = defaultState()
+  s.transactions = [tx('expense', 100, 'makan', '2026-11-30'), tx('expense', 200, 'makan', '2026-12-01')]
+  assert.equal(summarize(s, '2026-11').spent, 100)
+  assert.equal(summarize(s, '2026-12').spent, 200)
+})
+
+t('nextPayday', () => {
+  assert.equal(nextPayday(new Date(2026, 11, 2), 25).getDate(), 25)
+  const p = nextPayday(new Date(2026, 11, 25), 25) // hari gajian -> bulan depan
+  assert.equal(p.getMonth(), 0); assert.equal(p.getFullYear(), 2027)
+  assert.equal(nextPayday(new Date(2027, 0, 30), 31).getDate(), 31)
+  assert.equal(nextPayday(new Date(2027, 1, 10), 31).getDate(), 28) // Februari
+})
+
+t('jatah harian: tidak menyusut karena belanja hari ini, sisa berkurang', () => {
+  const s = defaultState()
+  s.settings.paydayDay = 25
+  s.transactions = [tx('income', 3000000, null, '2026-12-01')]
+  const a = homeStats(s, '2026-12-02')           // 23 hari menuju 25 Des
+  assert.equal(a.daysLeft, 23)
+  assert.equal(a.allowance, Math.floor(3000000 / 23))
+  s.transactions.push(tx('expense', 50000, 'makan', '2026-12-02'))
+  const b = homeStats(s, '2026-12-02')
+  assert.equal(b.allowance, a.allowance)
+  assert.equal(b.todayLeft, a.allowance - 50000)
+  assert.equal(b.free, 3000000 - 50000)
+})
+
+t('tagihan belum dibayar & sisa target tabungan disisihkan, tidak dobel setelah dibayar', () => {
+  const s = defaultState()
+  s.transactions = [tx('income', 4000000, null, '2026-12-01')]
+  s.bills = [{ id: 'b1', name: 'Wifi', amount: 350000, dueDay: 10, paid: {} }]
+  s.plans['2026-12'] = { income: 4000000, budgets: {}, bills: [], savingsTarget: 600000 }
+  let h = homeStats(s, '2026-12-02')
+  assert.equal(h.allocated, 350000 + 600000)
+  assert.equal(h.free, 4000000 - 950000)
+  // bayar tagihan: jadi transaksi, flag paid -> reservasi hilang, pengeluaran naik, total sama
+  const pay = tx('expense', 350000, 'tagihan', '2026-12-02')
+  s.transactions.push(pay); s.bills[0].paid['2026-12'] = pay.id
+  h = homeStats(s, '2026-12-02')
+  assert.equal(h.free, 4000000 - 350000 - 600000)
+  // menabung sebagian: sisa target berkurang, total tidak dikurangi dua kali
+  s.transactions.push(tx('expense', 200000, 'tabungan', '2026-12-02'))
+  h = homeStats(s, '2026-12-02')
+  assert.equal(h.savingLeft, 400000)
+  assert.equal(h.free, 4000000 - 350000 - 200000 - 400000)
+})
+
+t('rencana terpisah dari aktual', () => {
+  const s = defaultState()
+  s.plans['2027-01'] = { income: 5000000, budgets: { makan: 1000000, gojek: 300000 }, bills: [{ id: 'x', name: 'Kos', amount: 1500000 }], savingsTarget: 500000 }
+  const p = planTotals(s, '2027-01')
+  assert.equal(p.planned, 3300000)
+  assert.equal(p.estimatedRemaining, 1700000)
+  assert.equal(summarize(s, '2027-01').spent, 0)
+  assert.equal(s.transactions.length, 0)
+})
+
+t('seri bulanan & addMonths', () => {
+  assert.equal(addMonths('2026-12', 1), '2027-01')
+  assert.equal(addMonths('2026-01', -1), '2025-12')
+  assert.equal(monthlySeries(defaultState(), '2026-12', 6).length, 6)
+})
+
+t('normalize menolak file asing & membersihkan data', () => {
+  assert.throws(() => normalize({ foo: 1 }, { strict: true }))
+  const d = normalize({ app: 'pocketplan', transactions: [{ id: 1, type: 'expense', amount: 'x', date: '2026-01-01' }, { id: 2, type: 'expense', amount: 10, categoryId: 'ngawur', date: '2026-01-01' }] }, { strict: true })
+  assert.equal(d.transactions.length, 1)
+  assert.equal(d.transactions[0].categoryId, 'lainnya')
+  assert.equal(d.categories.length, 10)
+})
+
+console.log(`\n${n} tes lulus`)
