@@ -9,7 +9,7 @@ export function summarize(state, ym) {
   let income = 0, spent = 0, saved = 0
   const byCat = {}
   for (const t of state.transactions) {
-    if (!t.date.startsWith(ym)) continue
+    if (!t.date.startsWith(ym) || t.type === 'transfer') continue   // transfer antar dompet bukan pemasukan/pengeluaran
     if (t.type === 'income') { income += t.amount; continue }
     if (isSaving(state.categories, t.categoryId)) saved += t.amount
     else spent += t.amount
@@ -107,4 +107,19 @@ export function monthlySeries(state, endYm, n = 6) {
     out.push({ ym, income: s.income, spent: s.spent, saved: s.saved })
   }
   return out
+}
+
+// Saldo tiap dompet = saldo awal + pemasukan - pengeluaran(termasuk tabungan) + transfer masuk - transfer keluar
+export function walletBalances(state) {
+  const b = {}
+  for (const w of state.wallets) b[w.id] = Number(w.initial) || 0
+  for (const t of state.transactions) {
+    if (t.type === 'income') b[t.walletId] = (b[t.walletId] || 0) + t.amount
+    else if (t.type === 'expense') b[t.walletId] = (b[t.walletId] || 0) - t.amount
+    else if (t.type === 'transfer') {
+      b[t.walletId] = (b[t.walletId] || 0) - t.amount
+      b[t.toWalletId] = (b[t.toWalletId] || 0) + t.amount
+    }
+  }
+  return b
 }

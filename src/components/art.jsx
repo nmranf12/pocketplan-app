@@ -1,14 +1,14 @@
 import React from 'react'
 import {
   Utensils, Bike, TrainFront, Bus, ShoppingBag, Receipt, HeartHandshake, PiggyBank, Gamepad2, Sparkles,
-  Coffee, Cookie, Wallet, Shirt, Home, Car, Gift, Music, BookOpen, Pill, Plane, Smartphone, Fuel,
+  Coffee, Cookie, Wallet, Shirt, Home, Car, Gift, Music, BookOpen, Pill, Plane, Smartphone, Fuel, Landmark, Banknote, CreditCard, ArrowLeftRight,
 } from 'lucide-react'
 
 export const ICONS = {
   utensils: Utensils, bike: Bike, train: TrainFront, bus: Bus, bag: ShoppingBag, receipt: Receipt,
   heart: HeartHandshake, piggy: PiggyBank, game: Gamepad2, sparkles: Sparkles, coffee: Coffee, cookie: Cookie,
   wallet: Wallet, shirt: Shirt, home: Home, car: Car, gift: Gift, music: Music, book: BookOpen, pill: Pill,
-  plane: Plane, phone: Smartphone, fuel: Fuel,
+  plane: Plane, phone: Smartphone, fuel: Fuel, bank: Landmark, banknote: Banknote, card: CreditCard, swap: ArrowLeftRight,
 }
 
 export function Icon({ name, size = 20, strokeWidth = 2.4, className = '' }) {

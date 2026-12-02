@@ -20,7 +20,7 @@ export default function App() {
   const [histYm, setHistYm] = useState(currentYm())
   const [repYm, setRepYm] = useState(currentYm())
   const [repTab, setRepTab] = useState('report')
-  const [sheet, setSheet] = useState({ open: false, tx: null })
+  const [sheet, setSheet] = useState({ open: false, tx: null, type: 'expense' })
 
   const go = useCallback((p, opts = {}) => {
     if (opts.tab) { setRepTab(opts.tab); if (opts.tab === 'plan') setRepYm(currentYm()) }
@@ -29,14 +29,15 @@ export default function App() {
 
   useEffect(() => { window.scrollTo({ top: 0 }) }, [page])
 
-  const openAdd = () => setSheet({ open: true, tx: null })
-  const openEdit = (tx) => setSheet({ open: true, tx })
+  const openAdd = () => setSheet({ open: true, tx: null, type: 'expense' })
+  const openTransfer = () => setSheet({ open: true, tx: null, type: 'transfer' })
+  const openEdit = (tx) => setSheet({ open: true, tx, type: tx.type })
   const closeSheet = () => setSheet((s) => ({ ...s, open: false }))
 
   return (
     <div className="mx-auto w-full max-w-md min-h-dvh relative">
       <main className="px-4 pb-36 pt-[max(12px,env(safe-area-inset-top))]">
-        {page === 'home' && <Home go={go} />}
+        {page === 'home' && <Home go={go} onTransfer={openTransfer} />}
         {page === 'history' && <History ym={histYm} setYm={setHistYm} onEdit={openEdit} onAdd={openAdd} />}
         {page === 'report' && <Report ym={repYm} setYm={setRepYm} tab={repTab} setTab={setRepTab} />}
         {page === 'account' && <Account />}
@@ -73,7 +74,7 @@ export default function App() {
         </div>
       </nav>
 
-      <TxSheet open={sheet.open} tx={sheet.tx} onClose={closeSheet} />
+      <TxSheet open={sheet.open} tx={sheet.tx} defaultType={sheet.type} onClose={closeSheet} />
     </div>
   )
 }

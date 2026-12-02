@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react'
-import { CalendarDays, Banknote, Tags, Zap, Receipt, Download, Upload, Trash2, ChevronRight, User, BellRing, Minus, Plus } from 'lucide-react'
+import { CalendarDays, Banknote, Tags, Zap, Receipt, Wallet, Download, Upload, Trash2, ChevronRight, User, BellRing, Minus, Plus } from 'lucide-react'
 import { Card, Btn, Field, SectionTitle, useConfirm, useToast } from '../components/ui.jsx'
 import { Cat } from '../components/art.jsx'
-import { QuickAddManager, BillManager, CategoryManager } from '../components/Managers.jsx'
+import { QuickAddManager, BillManager, CategoryManager, WalletManager } from '../components/Managers.jsx'
 import { useStore } from '../lib/store.jsx'
 import { exportBackup, readBackupFile, daysSince } from '../lib/backup.js'
 import { formatDateTime } from '../lib/format.js'
@@ -80,6 +80,7 @@ export default function Account() {
 
       <section className="space-y-3">
         <SectionTitle>Kelola</SectionTitle>
+        <Row icon={<Wallet size={22} strokeWidth={2.5} />} color="#B7D7C2" title="Dompet" sub={`${state.wallets.length} dompet · ${state.wallets.map((w) => w.name).slice(0, 3).join(', ')}${state.wallets.length > 3 ? '…' : ''}`} onClick={() => setSheet('wallet')} />
         <Row icon={<Tags size={22} strokeWidth={2.5} />} color="#F5D982" title="Kategori" sub={`${state.categories.length} kategori`} onClick={() => setSheet('cat')} />
         <Row icon={<Zap size={22} strokeWidth={2.5} />} color="#F3B7A6" title="Catat cepat" sub={`${state.quickAdds.length} preset`} onClick={() => setSheet('qa')} />
         <Row icon={<Receipt size={22} strokeWidth={2.5} />} color="#D9B99B" title="Tagihan rutin" sub={`${state.bills.length} tagihan`} onClick={() => setSheet('bill')} />
@@ -113,6 +114,7 @@ export default function Account() {
 
       <p className="text-center text-xs font-bold text-ink-soft pb-2">PocketPlan · Cute Retro Money Diary 🐱</p>
 
+      <WalletManager open={sheet === 'wallet'} onClose={() => setSheet(null)} />
       <CategoryManager open={sheet === 'cat'} onClose={() => setSheet(null)} />
       <QuickAddManager open={sheet === 'qa'} onClose={() => setSheet(null)} />
       <BillManager open={sheet === 'bill'} onClose={() => setSheet(null)} />

@@ -29,6 +29,24 @@ function reducer(s, a) {
         return { ...b, paid }
       }),
     }
+    case 'wallet/add': return { ...s, wallets: [...s.wallets, a.wallet] }
+    case 'wallet/update': return { ...s, wallets: s.wallets.map((w) => (w.id === a.wallet.id ? { ...w, ...a.wallet } : w)) }
+    case 'wallet/delete': {
+      if (s.wallets.length <= 1) return s
+      const rest = s.wallets.filter((w) => w.id !== a.id)
+      const fb = rest[0].id
+      const fix = (x) => (x === a.id ? fb : x)
+      return {
+        ...s,
+        wallets: rest,
+        settings: { ...s.settings, defaultWalletId: fix(s.settings.defaultWalletId) },
+        transactions: s.transactions
+          .map((t) => ({ ...t, walletId: fix(t.walletId), toWalletId: t.toWalletId ? fix(t.toWalletId) : null }))
+          .filter((t) => t.type !== 'transfer' || t.walletId !== t.toWalletId),
+        quickAdds: s.quickAdds.map((q) => ({ ...q, walletId: fix(q.walletId) })),
+        bills: s.bills.map((b) => ({ ...b, walletId: fix(b.walletId) })),
+      }
+    }
     case 'cat/add': return { ...s, categories: [...s.categories, a.cat] }
     case 'cat/update': return { ...s, categories: s.categories.map((c) => (c.id === a.cat.id ? { ...c, ...a.cat } : c)) }
     case 'cat/delete': {
@@ -74,5 +92,5 @@ export function StoreProvider({ children }) {
 
 export const useStore = () => useContext(Ctx)
 
-export function newTx(p) { return { id: uid(), type: 'expense', categoryId: OTHER_ID, name: '', note: '', ...p } }
+export function newTx(p) { return { id: uid(), type: 'expense', categoryId: OTHER_ID, walletId: 'tunai', toWalletId: null, name: '', note: '', ...p } }
 export { BILL_ID }

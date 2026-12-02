@@ -11,6 +11,7 @@ export default function History({ ym, setYm, onEdit, onAdd }) {
   const m = useMoney()
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
+  const [wal, setWal] = useState('all')
 
   const sum = useMemo(() => summarize(state, ym), [state, ym])
   const monthTx = useMemo(() => state.transactions.filter((t) => t.date.startsWith(ym)), [state.transactions, ym])
@@ -18,14 +19,16 @@ export default function History({ ym, setYm, onEdit, onAdd }) {
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return monthTx
-      .filter((t) => (cat === 'all' ? true : cat === 'income' ? t.type === 'income' : t.categoryId === cat))
+      .filter((t) => (cat === 'all' ? true : cat === 'income' ? t.type === 'income' : cat === 'transfer' ? t.type === 'transfer' : t.categoryId === cat))
+      .filter((t) => wal === 'all' || t.walletId === wal || t.toWalletId === wal)
       .filter((t) => {
         if (!needle) return true
         const c = state.categories.find((x) => x.id === t.categoryId)
-        return [t.name, t.note, c?.name, String(t.amount)].some((s) => s && String(s).toLowerCase().includes(needle))
+        const w = state.wallets.find((x) => x.id === t.walletId)
+        return [t.name, t.note, c?.name, w?.name, String(t.amount)].some((s) => s && String(s).toLowerCase().includes(needle))
       })
       .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1))
-  }, [monthTx, q, cat, state.categories])
+  }, [monthTx, q, cat, wal, state.categories, state.wallets])
 
   const groups = useMemo(() => {
     const g = []
@@ -37,7 +40,7 @@ export default function History({ ym, setYm, onEdit, onAdd }) {
     return g
   }, [filtered])
 
-  const filtering = q.trim() || cat !== 'all'
+  const filtering = q.trim() || cat !== 'all' || wal !== 'all'
 
   return (
     <div className="space-y-4">
@@ -59,13 +62,19 @@ export default function History({ ym, setYm, onEdit, onAdd }) {
       <div className="flex gap-2 overflow-x-auto hide-scroll -mx-4 px-4 pb-1">
         <Chip active={cat === 'all'} onClick={() => setCat('all')}>Semua</Chip>
         <Chip active={cat === 'income'} onClick={() => setCat('income')}>Pemasukan</Chip>
+        <Chip active={cat === 'transfer'} onClick={() => setCat('transfer')}>Transfer</Chip>
         {state.categories.map((c) => <Chip key={c.id} active={cat === c.id} onClick={() => setCat(c.id)} color={c.color}>{c.name}</Chip>)}
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto hide-scroll -mx-4 px-4 pb-1">
+        <Chip active={wal === 'all'} onClick={() => setWal('all')}>Semua dompet</Chip>
+        {state.wallets.map((w) => <Chip key={w.id} active={wal === w.id} onClick={() => setWal(w.id)} color={w.color}>{w.name}</Chip>)}
       </div>
 
       {groups.length === 0 ? (
         <Card>
           {filtering ? (
-            <Empty title="Tidak ketemu" text="Coba ubah kata kunci atau filter kategorinya." action={<Btn small variant="paper" onClick={() => { setQ(''); setCat('all') }}>Reset filter</Btn>} />
+            <Empty title="Tidak ketemu" text="Coba ubah kata kunci atau filter kategorinya." action={<Btn small variant="paper" onClick={() => { setQ(''); setCat('all'); setWal('all') }}>Reset filter</Btn>} />
           ) : (
             <Empty title="Belum ada transaksi" text={ym === currentYm() ? 'Bulan ini masih kosong. Yuk catat yang pertama!' : 'Tidak ada catatan di bulan ini.'} action={<Btn small onClick={onAdd}>+ Catat sekarang</Btn>} />
           )}

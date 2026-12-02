@@ -2,8 +2,9 @@
 // {
 //   app: 'pocketplan', version: 1,
 //   settings: { name, paydayDay, currency:'IDR', backupEveryDays, lastBackup, hideAmounts },
+//   wallets: [{ id, name, icon, color, initial }],   // dompet: tunai, bank, OVO, GoPay, dst
 //   categories: [{ id, name, icon, color, kind:'expense'|'saving', builtin }],
-//   transactions: [{ id, type:'expense'|'income', amount, categoryId, name, date:'YYYY-MM-DD', note }],
+//   transactions: [{ id, type:'expense'|'income'|'transfer', amount, walletId, toWalletId(transfer), categoryId, name, date, note }],
 //   quickAdds: [{ id, name, amount, categoryId, icon }],
 //   bills: [{ id, name, amount, dueDay, paid: { 'YYYY-MM': txId } }],   // pengingat tagihan rutin
 //   plans: { 'YYYY-MM': { income, budgets:{catId:amount}, bills:[{id,name,amount}], savingsTarget } }
@@ -37,6 +38,13 @@ export const DEFAULT_QUICK_ADDS = [
   { id: 'qa-kopi', name: 'Kopi', amount: 18000, categoryId: 'makan', icon: 'coffee' },
 ]
 
+export const DEFAULT_WALLETS = [
+  { id: 'tunai', name: 'Tunai', icon: 'banknote', color: '#B7D7C2', initial: 0 },
+  { id: 'bank', name: 'Rekening Bank', icon: 'bank', color: '#A9C7D8', initial: 0 },
+  { id: 'ovo', name: 'OVO', icon: 'phone', color: '#C9B6D9', initial: 0 },
+  { id: 'gopay', name: 'GoPay', icon: 'phone', color: '#F5D982', initial: 0 },
+]
+
 export function emptyPlan() {
   return { income: 0, budgets: {}, bills: [], savingsTarget: 0 }
 }
@@ -45,7 +53,8 @@ export function defaultState() {
   return {
     app: 'pocketplan',
     version: 1,
-    settings: { name: 'Kamu', paydayDay: 25, currency: 'IDR', backupEveryDays: 7, lastBackup: null, hideAmounts: false },
+    settings: { name: 'Kamu', paydayDay: 25, currency: 'IDR', backupEveryDays: 7, lastBackup: null, hideAmounts: false, defaultWalletId: 'tunai' },
+    wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
     transactions: [],
     quickAdds: DEFAULT_QUICK_ADDS.map((q) => ({ ...q })),
@@ -67,6 +76,15 @@ export function normalize(raw, { strict = false } = {}) {
   settings.backupEveryDays = [7, 14, 30].includes(Number(settings.backupEveryDays)) ? Number(settings.backupEveryDays) : 7
   settings.currency = 'IDR'
 
+  let wallets = (Array.isArray(raw.wallets) ? raw.wallets : base.wallets)
+    .filter((w) => w && w.id && w.name)
+    .map((w) => ({ id: String(w.id), name: String(w.name), icon: w.icon || 'wallet', color: w.color || '#C9D6C5', initial: isNum(w.initial) ? Math.round(w.initial) : 0 }))
+  if (wallets.length === 0) wallets = base.wallets
+  const walletIds = new Set(wallets.map((w) => w.id))
+  const fallbackWallet = walletIds.has('tunai') ? 'tunai' : wallets[0].id
+  const wid = (x) => (walletIds.has(x) ? x : fallbackWallet)
+  if (!walletIds.has(settings.defaultWalletId)) settings.defaultWalletId = fallbackWallet
+
   let categories = Array.isArray(raw.categories) ? raw.categories.filter((c) => c && c.id && c.name) : base.categories
   // pastikan kategori bawaan penting selalu ada
   for (const d of base.categories) if (!categories.some((c) => c.id === d.id)) categories.push(d)
@@ -78,25 +96,31 @@ export function normalize(raw, { strict = false } = {}) {
 
   const transactions = (Array.isArray(raw.transactions) ? raw.transactions : [])
     .filter((t) => t && isNum(t.amount) && t.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date || ''))
-    .map((t) => ({
-      id: String(t.id || Math.random().toString(36).slice(2)),
-      type: t.type === 'income' ? 'income' : 'expense',
-      amount: Math.round(t.amount),
-      categoryId: t.type === 'income' ? null : catIds.has(t.categoryId) ? t.categoryId : OTHER_ID,
-      name: t.name ? String(t.name) : '',
-      date: t.date,
-      note: t.note ? String(t.note) : '',
-    }))
+    .map((t) => {
+      const type = t.type === 'income' ? 'income' : t.type === 'transfer' ? 'transfer' : 'expense'
+      return {
+        id: String(t.id || Math.random().toString(36).slice(2)),
+        type,
+        amount: Math.round(t.amount),
+        walletId: wid(t.walletId),
+        toWalletId: type === 'transfer' ? wid(t.toWalletId) : null,
+        categoryId: type === 'expense' ? (catIds.has(t.categoryId) ? t.categoryId : OTHER_ID) : null,
+        name: t.name ? String(t.name) : '',
+        date: t.date,
+        note: t.note ? String(t.note) : '',
+      }
+    })
+    .filter((t) => t.type !== 'transfer' || t.walletId !== t.toWalletId)
 
   const quickAdds = (Array.isArray(raw.quickAdds) ? raw.quickAdds : base.quickAdds)
     .filter((q) => q && q.name && isNum(q.amount))
     .map((q) => ({ id: String(q.id || Math.random().toString(36).slice(2)), name: String(q.name), amount: Math.round(q.amount),
-      categoryId: catIds.has(q.categoryId) ? q.categoryId : OTHER_ID, icon: q.icon || 'sparkles' }))
+      categoryId: catIds.has(q.categoryId) ? q.categoryId : OTHER_ID, walletId: wid(q.walletId), icon: q.icon || 'sparkles' }))
 
   const bills = (Array.isArray(raw.bills) ? raw.bills : [])
     .filter((b) => b && b.name && isNum(b.amount))
     .map((b) => ({ id: String(b.id || Math.random().toString(36).slice(2)), name: String(b.name), amount: Math.round(b.amount),
-      dueDay: Math.min(31, Math.max(1, Math.round(Number(b.dueDay)) || 1)), paid: b.paid && typeof b.paid === 'object' ? b.paid : {} }))
+      dueDay: Math.min(31, Math.max(1, Math.round(Number(b.dueDay)) || 1)), walletId: wid(b.walletId), paid: b.paid && typeof b.paid === 'object' ? b.paid : {} }))
 
   const plans = {}
   for (const [ym, p] of Object.entries(raw.plans && typeof raw.plans === 'object' ? raw.plans : {})) {
@@ -108,5 +132,5 @@ export function normalize(raw, { strict = false } = {}) {
       savingsTarget: isNum(p.savingsTarget) ? p.savingsTarget : 0,
     }
   }
-  return { app: 'pocketplan', version: 1, settings, categories, transactions, quickAdds, bills, plans }
+  return { app: 'pocketplan', version: 1, settings, wallets, categories, transactions, quickAdds, bills, plans }
 }

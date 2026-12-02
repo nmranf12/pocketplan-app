@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react'
-import { Eye, EyeOff, Settings2, Download, CalendarClock, Plus, Target, ShieldCheck, CheckCircle2 } from 'lucide-react'
+import { Eye, EyeOff, Settings2, Download, CalendarClock, Plus, Target, ShieldCheck, CheckCircle2, ArrowLeftRight } from 'lucide-react'
 import { Card, Btn, IconBtn, ProgressBar, SectionTitle, Empty, useToast } from '../components/ui.jsx'
 import { Cat, Badge, Coin, Icon } from '../components/art.jsx'
-import { QuickAddManager, BillManager } from '../components/Managers.jsx'
+import { QuickAddManager, BillManager, WalletManager } from '../components/Managers.jsx'
 import { useMoney } from '../components/TxRow.jsx'
 import { useStore, newTx } from '../lib/store.jsx'
-import { homeStats } from '../lib/calc.js'
+import { homeStats, walletBalances } from '../lib/calc.js'
 import { exportBackup, daysSince } from '../lib/backup.js'
 import { todayStr, monthLabel, formatDateShort, formatDateTime } from '../lib/format.js'
 import { BILL_ID } from '../lib/defaults.js'
@@ -16,25 +16,29 @@ function greeting(name) {
   return `${part}, ${name || 'Kamu'}!`
 }
 
-export default function Home({ go }) {
+export default function Home({ go, onTransfer }) {
   const { state, dispatch } = useStore()
   const toast = useToast()
   const m = useMoney()
   const [qaOpen, setQaOpen] = useState(false)
   const [billOpen, setBillOpen] = useState(false)
+  const [walletOpen, setWalletOpen] = useState(false)
   const today = todayStr()
   const h = useMemo(() => homeStats(state, today), [state, today])
   const hidden = state.settings.hideAmounts
+  const balances = useMemo(() => walletBalances(state), [state])
+  const totalWallets = state.wallets.reduce((a, w) => a + (balances[w.id] || 0), 0)
+  const defW = state.settings.defaultWalletId
   const hasData = state.transactions.length > 0
 
   const quick = (q) => {
-    const tx = newTx({ type: 'expense', amount: q.amount, categoryId: q.categoryId, date: todayStr(), note: q.name })
+    const tx = newTx({ type: 'expense', amount: q.amount, categoryId: q.categoryId, walletId: state.wallets.some((w) => w.id === q.walletId) ? q.walletId : defW, date: todayStr(), note: q.name })
     dispatch({ type: 'tx/add', tx })
     toast(`${q.name} · ${m(q.amount)} tercatat`, { label: 'Batal', onClick: () => dispatch({ type: 'tx/delete', id: tx.id }) })
   }
 
   const payBill = (b) => {
-    const tx = newTx({ type: 'expense', amount: b.amount, categoryId: BILL_ID, date: todayStr(), note: b.name })
+    const tx = newTx({ type: 'expense', amount: b.amount, categoryId: BILL_ID, walletId: state.wallets.some((w) => w.id === b.walletId) ? b.walletId : defW, date: todayStr(), note: b.name })
     dispatch({ type: 'bill/pay', tx, billId: b.id, ym: b.ym })
     toast(`${b.name} dibayar`, { label: 'Batal', onClick: () => dispatch({ type: 'tx/delete', id: tx.id }) })
   }
@@ -109,6 +113,24 @@ export default function Home({ go }) {
         </p>
         {h.income === 0 && <p className="text-xs font-extrabold mt-1.5">Catat pemasukan dulu supaya jatah harian bisa dihitung ✨</p>}
       </Card>
+
+      {/* Wallets */}
+      <section>
+        <SectionTitle right={<div className="flex gap-2"><Btn variant="peach" small onClick={onTransfer}><ArrowLeftRight size={16} strokeWidth={2.8} /> Pindah</Btn><Btn variant="paper" small onClick={() => setWalletOpen(true)}><Settings2 size={16} strokeWidth={2.8} /> Atur</Btn></div>}>Dompetku</SectionTitle>
+        <Card className="p-3 !shadow-pop-sm mb-3 flex items-center justify-between">
+          <p className="text-sm font-extrabold">Total semua dompet</p>
+          <p className="font-black text-lg">{m(totalWallets)}</p>
+        </Card>
+        <div className="flex gap-3 overflow-x-auto hide-scroll -mx-4 px-4 pb-3 pt-1 snap-x">
+          {state.wallets.map((w) => (
+            <div key={w.id} className="snap-start shrink-0 min-w-[168px] border-[2.5px] border-ink rounded-[24px] p-3 shadow-pop-sm" style={{ background: w.color }}>
+              <div className="flex items-center gap-2"><span className="w-8 h-8 rounded-xl border-2 border-ink bg-paper flex items-center justify-center"><Icon name={w.icon} size={17} /></span><p className="font-black text-sm whitespace-nowrap">{w.name}</p></div>
+              <p className={`font-black text-lg mt-2 whitespace-nowrap ${(balances[w.id] || 0) < 0 ? 'text-[#7A2E24]' : ''}`}>{m(balances[w.id] || 0)}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] font-bold text-ink-soft px-1">Saldo dompet = saldo awal + semua pemasukan − pengeluaran ± transfer. Tidak sama dengan "sisa uang bisa dipakai" di atas, yang hanya menghitung bulan ini.</p>
+      </section>
 
       {/* Quick add */}
       <section>
@@ -189,6 +211,7 @@ export default function Home({ go }) {
 
       <QuickAddManager open={qaOpen} onClose={() => setQaOpen(false)} />
       <BillManager open={billOpen} onClose={() => setBillOpen(false)} />
+      <WalletManager open={walletOpen} onClose={() => setWalletOpen(false)} />
     </div>
   )
 }

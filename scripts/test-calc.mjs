@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { defaultState, normalize } from '../src/lib/defaults.js'
-import { summarize, homeStats, planTotals, nextPayday, monthlySeries } from '../src/lib/calc.js'
+import { summarize, homeStats, planTotals, nextPayday, monthlySeries, walletBalances } from '../src/lib/calc.js'
 import { formatRupiah, addMonths } from '../src/lib/format.js'
 
 let n = 0
 const t = (name, fn) => { fn(); n++; console.log('ok -', name) }
 
-const tx = (type, amount, categoryId, date) => ({ id: Math.random().toString(36), type, amount, categoryId, date, name: '', note: '' })
+const tx = (type, amount, categoryId, date, walletId = 'tunai', toWalletId = null) => ({ id: Math.random().toString(36), type, amount, categoryId, date, walletId, toWalletId, name: '', note: '' })
 
 t('format rupiah', () => {
   assert.equal(formatRupiah(1500000), 'Rp 1.500.000')
@@ -93,6 +93,34 @@ t('normalize menolak file asing & membersihkan data', () => {
   assert.equal(d.transactions.length, 1)
   assert.equal(d.transactions[0].categoryId, 'lainnya')
   assert.equal(d.categories.length, 10)
+})
+
+t('saldo dompet: pemasukan, pengeluaran, transfer; transfer bukan pemasukan/pengeluaran', () => {
+  const s = defaultState()
+  s.wallets.find((w) => w.id === 'ovo').initial = 10000
+  s.transactions = [
+    tx('income', 5000000, null, '2026-12-01', 'bank'),
+    tx('expense', 100000, 'makan', '2026-12-02', 'tunai'),
+    tx('transfer', 1000000, null, '2026-12-02', 'bank', 'ovo'),
+    tx('expense', 50000, 'makan', '2026-12-02', 'ovo'),
+    tx('transfer', 200000, null, '2026-12-02', 'bank', 'tunai'),
+  ]
+  const b = walletBalances(s)
+  assert.equal(b.bank, 5000000 - 1000000 - 200000)
+  assert.equal(b.ovo, 10000 + 1000000 - 50000)
+  assert.equal(b.tunai, -100000 + 200000)
+  const total = Object.values(b).reduce((a, x) => a + x, 0)
+  assert.equal(total, 10000 + 5000000 - 150000)       // transfer tidak mengubah total
+  const sum = summarize(s, '2026-12')
+  assert.equal(sum.income, 5000000); assert.equal(sum.spent, 150000)
+})
+
+t('normalize: data lama tanpa dompet tetap valid', () => {
+  const d = normalize({ app: 'pocketplan', transactions: [{ id: 'a', type: 'expense', amount: 10, categoryId: 'makan', date: '2026-01-01' }] }, { strict: true })
+  assert.equal(d.wallets.length, 4)
+  assert.equal(d.transactions[0].walletId, 'tunai')
+  const bad = normalize({ app: 'pocketplan', transactions: [{ id: 'b', type: 'transfer', amount: 10, walletId: 'bank', toWalletId: 'bank', date: '2026-01-01' }] }, { strict: true })
+  assert.equal(bad.transactions.length, 0)
 })
 
 console.log(`\n${n} tes lulus`)

@@ -4,6 +4,7 @@ import { Sheet, Btn, Field, RupiahInput, IconBtn, Empty, useConfirm, useToast } 
 import { Badge, ICONS, Icon } from './art.jsx'
 import { useStore } from '../lib/store.jsx'
 import { useMoney } from './TxRow.jsx'
+import { walletBalances } from '../lib/calc.js'
 import { uid } from '../lib/format.js'
 import { PALETTE, SAVING_ID } from '../lib/defaults.js'
 
@@ -88,6 +89,16 @@ function ListEditor({ open, onClose, title, items, renderItem, blank, renderForm
   )
 }
 
+function WalletSelect({ value, onChange, wallets }) {
+  return (
+    <Field label="Dompet">
+      <select className="pp-input" value={value} onChange={(e) => onChange(e.target.value)}>
+        {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+      </select>
+    </Field>
+  )
+}
+
 export function QuickAddManager({ open, onClose }) {
   const { state, dispatch } = useStore()
   const m = useMoney()
@@ -96,7 +107,7 @@ export function QuickAddManager({ open, onClose }) {
       open={open} onClose={onClose} title="Atur catat cepat" addLabel="catat cepat"
       emptyText="Tambahkan transaksi yang sering kamu lakukan biar sekali tap langsung tercatat."
       items={state.quickAdds}
-      blank={() => ({ id: uid(), name: '', amount: '', categoryId: 'makan', icon: 'utensils' })}
+      blank={() => ({ id: uid(), name: '', amount: '', categoryId: 'makan', walletId: state.settings.defaultWalletId, icon: 'utensils' })}
       validate={(d) => ({
         ...(!d.name.trim() && { name: 'Nama wajib diisi.' }),
         ...(!d.amount || d.amount <= 0 ? { amount: 'Nominal harus lebih dari 0.' } : {}),
@@ -115,6 +126,7 @@ export function QuickAddManager({ open, onClose }) {
             {state.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
+        <WalletSelect value={d.walletId} onChange={(walletId) => set({ walletId })} wallets={state.wallets} />
         <Field label="Ikon"><IconPicker value={d.icon} onChange={(icon) => set({ icon })} /></Field>
       </>)}
     />
@@ -129,7 +141,7 @@ export function BillManager({ open, onClose }) {
       open={open} onClose={onClose} title="Atur tagihan" addLabel="tagihan"
       emptyText="Catat tagihan rutin (wifi, cicilan, kos) supaya selalu diingatkan dan disisihkan dari jatah harian."
       items={[...state.bills].sort((a, b) => a.dueDay - b.dueDay)}
-      blank={() => ({ id: uid(), name: '', amount: '', dueDay: 1, paid: {} })}
+      blank={() => ({ id: uid(), name: '', amount: '', dueDay: 1, walletId: state.settings.defaultWalletId, paid: {} })}
       validate={(d) => ({
         ...(!d.name.trim() && { name: 'Nama wajib diisi.' }),
         ...(!d.amount || d.amount <= 0 ? { amount: 'Nominal harus lebih dari 0.' } : {}),
@@ -147,6 +159,7 @@ export function BillManager({ open, onClose }) {
         <Field label="Jatuh tempo tiap tanggal" error={err.dueDay} hint="Bulan pendek otomatis memakai tanggal terakhir.">
           <input className="pp-input" type="number" inputMode="numeric" min={1} max={31} value={d.dueDay} onChange={(e) => set({ dueDay: e.target.value === '' ? '' : Number(e.target.value) })} />
         </Field>
+        <WalletSelect value={d.walletId} onChange={(walletId) => set({ walletId })} wallets={state.wallets} />
       </>)}
     />
   )
@@ -177,6 +190,42 @@ export function CategoryManager({ open, onClose }) {
         <Field label="Ikon"><IconPicker value={d.icon} onChange={(icon) => set({ icon })} /></Field>
         <Field label="Warna"><ColorPicker value={d.color} onChange={(color) => set({ color })} /></Field>
         {d.builtin && <p className="text-xs font-bold text-ink-soft">Kategori bawaan tidak bisa dihapus, tapi nama, ikon, dan warnanya boleh diubah.</p>}
+      </>)}
+    />
+  )
+}
+
+export function WalletManager({ open, onClose }) {
+  const { state, dispatch } = useStore()
+  const m = useMoney()
+  const bal = walletBalances(state)
+  return (
+    <ListEditor
+      open={open} onClose={onClose} title="Atur dompet" addLabel="dompet"
+      emptyText=""
+      items={state.wallets}
+      blank={() => ({ id: 'w-' + uid().slice(0, 8), name: '', icon: 'wallet', color: PALETTE[3], initial: '' })}
+      validate={(d) => ({
+        ...(!d.name.trim() && { name: 'Nama dompet wajib diisi.' }),
+        ...(state.wallets.some((w) => w.id !== d.id && w.name.toLowerCase() === d.name.trim().toLowerCase()) && { name: 'Nama dompet sudah ada.' }),
+      })}
+      onSave={({ _new, ...w }) => dispatch({ type: _new ? 'wallet/add' : 'wallet/update', wallet: { ...w, name: w.name.trim(), initial: Number(w.initial) || 0 } })}
+      canDelete={() => state.wallets.length > 1}
+      onDelete={{
+        confirm: (w) => ({ title: 'Hapus dompet?', message: `Transaksi di "${w.name}" dipindahkan ke dompet pertama. Transfer yang jadi satu dompet akan dihapus.` }),
+        run: (w) => dispatch({ type: 'wallet/delete', id: w.id }),
+      }}
+      renderItem={(w) => (<>
+        <Badge icon={w.icon} color={w.color} />
+        <div className="flex-1 min-w-0"><p className="font-black truncate">{w.name}</p><p className="text-xs font-bold text-ink-soft">Saldo {m(bal[w.id] || 0)}</p></div>
+      </>)}
+      renderForm={(d, set, err) => (<>
+        <Field label="Nama dompet" error={err.name}><input className="pp-input" value={d.name} maxLength={20} placeholder="mis. ShopeePay, BCA, Celengan" onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="Saldo awal" hint="Isi dengan uang yang sudah ada di dompet ini sebelum mulai mencatat. Saldo selanjutnya dihitung otomatis dari transaksi.">
+          <RupiahInput value={d.initial} onChange={(v) => set({ initial: v })} />
+        </Field>
+        <Field label="Ikon"><IconPicker value={d.icon} onChange={(icon) => set({ icon })} /></Field>
+        <Field label="Warna"><ColorPicker value={d.color} onChange={(color) => set({ color })} /></Field>
       </>)}
     />
   )
