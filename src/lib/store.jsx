@@ -11,7 +11,7 @@ function load() {
     if (!raw) return defaultState()
     return normalize(JSON.parse(raw))
   } catch (e) {
-  
+    // data rusak: simpan salinan mentah supaya tidak hilang diam-diam
     try { if (raw) localStorage.setItem(KEY + ':corrupt', raw) } catch {}
     return defaultState()
   }
